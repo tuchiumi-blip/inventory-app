@@ -213,31 +213,40 @@ function notif(page, msg, type) {
 
 /* ---- GAS通信 ---- */
 function gasGet(params, cb) {
-  // GASはリダイレクトするためno-corsは使えない
-  // iOSでも動作するようXMLHttpRequestを使用
-  var url = GAS_URL + '?';
-  var parts = [];
-  for (var k in params) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
-  url += parts.join('&');
+  var cbName = 'gcb' + Date.now();
+  var script = document.createElement('script');
+  var done = false;
 
-  var xhr = new XMLHttpRequest();
-  xhr.open('GET', url, true);
-  xhr.onload = function() {
-    try {
-      var data = JSON.parse(xhr.responseText);
-      cb(null, data);
-    } catch(e) {
-      cb(e, null);
-    }
-  };
-  xhr.onerror = function() {
-    cb(new Error('xhr error'), null);
-  };
-  xhr.ontimeout = function() {
+  var timer = setTimeout(function() {
+    if (done) return;
+    done = true;
+    delete window[cbName];
+    if (script.parentNode) script.parentNode.removeChild(script);
     cb(new Error('timeout'), null);
+  }, 20000);
+
+  window[cbName] = function(data) {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cbName];
+    if (script.parentNode) script.parentNode.removeChild(script);
+    cb(null, data);
   };
-  xhr.timeout = 20000;
-  xhr.send();
+
+  script.onerror = function() {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    delete window[cbName];
+    if (script.parentNode) script.parentNode.removeChild(script);
+    cb(new Error('script error'), null);
+  };
+
+  var url = GAS_URL + '?callback=' + cbName;
+  for (var k in params) url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+  script.src = url;
+  document.head.appendChild(script);
 }
 
 /* ---- マスタ読み込み ---- */
