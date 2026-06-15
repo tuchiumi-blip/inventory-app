@@ -213,14 +213,31 @@ function notif(page, msg, type) {
 
 /* ---- GAS通信 ---- */
 function gasGet(params, cb) {
+  // GASはリダイレクトするためno-corsは使えない
+  // iOSでも動作するようXMLHttpRequestを使用
   var url = GAS_URL + '?';
   var parts = [];
   for (var k in params) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
   url += parts.join('&');
-  fetch(url, { mode: 'cors', redirect: 'follow' })
-    .then(function(r) { return r.json(); })
-    .then(function(d) { cb(null, d); })
-    .catch(function(e) { cb(e, null); });
+
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', url, true);
+  xhr.onload = function() {
+    try {
+      var data = JSON.parse(xhr.responseText);
+      cb(null, data);
+    } catch(e) {
+      cb(e, null);
+    }
+  };
+  xhr.onerror = function() {
+    cb(new Error('xhr error'), null);
+  };
+  xhr.ontimeout = function() {
+    cb(new Error('timeout'), null);
+  };
+  xhr.timeout = 20000;
+  xhr.send();
 }
 
 /* ---- マスタ読み込み ---- */
