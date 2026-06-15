@@ -179,7 +179,7 @@ button:active { opacity: .7; }
 // =====================================================
 // ★ GASデプロイ後にこのURLを書き換えてください ★
 // =====================================================
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbzsW7OOUQOqdV9QdybAbYGyRZpQjHFZhNgFlU6-ZVaObraJdtqbLxahXkZFvS_5glcb/exec';
+var GAS_URL = 'https://gas-proxy.tuchiumi.workers.dev';
 
 var master   = {};   // { jan: name }
 var lst      = [];
@@ -213,40 +213,15 @@ function notif(page, msg, type) {
 
 /* ---- GAS通信 ---- */
 function gasGet(params, cb) {
-  var cbName = 'gcb' + Date.now();
-  var script = document.createElement('script');
-  var done = false;
-
-  var timer = setTimeout(function() {
-    if (done) return;
-    done = true;
-    delete window[cbName];
-    if (script.parentNode) script.parentNode.removeChild(script);
-    cb(new Error('timeout'), null);
-  }, 20000);
-
-  window[cbName] = function(data) {
-    if (done) return;
-    done = true;
-    clearTimeout(timer);
-    delete window[cbName];
-    if (script.parentNode) script.parentNode.removeChild(script);
-    cb(null, data);
-  };
-
-  script.onerror = function() {
-    if (done) return;
-    done = true;
-    clearTimeout(timer);
-    delete window[cbName];
-    if (script.parentNode) script.parentNode.removeChild(script);
-    cb(new Error('script error'), null);
-  };
-
-  var url = GAS_URL + '?callback=' + cbName;
-  for (var k in params) url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
-  script.src = url;
-  document.head.appendChild(script);
+  // Cloudflare WorkerがCORSを付与するのでfetchで通信
+  var url = GAS_URL + '?';
+  var parts = [];
+  for (var k in params) parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k]));
+  url += parts.join('&');
+  fetch(url)
+    .then(function(r) { return r.json(); })
+    .then(function(d) { cb(null, d); })
+    .catch(function(e) { cb(e, null); });
 }
 
 /* ---- マスタ読み込み ---- */
